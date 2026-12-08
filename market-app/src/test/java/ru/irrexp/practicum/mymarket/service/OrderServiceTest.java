@@ -6,8 +6,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
+import ru.irrexp.practicum.market_app.api.BalanceApi;
+import ru.irrexp.practicum.market_app.client.domain.PaymentRequest;
+import ru.irrexp.practicum.market_app.client.domain.PaymentResponse;
 import ru.irrexp.practicum.mymarket.entity.CartItem;
 import ru.irrexp.practicum.mymarket.entity.Item;
 import ru.irrexp.practicum.mymarket.entity.Order;
@@ -22,6 +26,12 @@ import ru.irrexp.practicum.mymarket.repository.OrderRepository;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -41,6 +51,9 @@ class OrderServiceTest {
 
     @Autowired
     private CartItemRepository cartItemRepository;
+
+    @MockitoBean
+    private BalanceApi balanceApi;
 
     @BeforeEach
     void cleanUp() {
@@ -67,6 +80,11 @@ class OrderServiceTest {
         return cartItem;
     }
 
+    private void stubSuccessfulPayment() {
+        when(balanceApi.makePayment(anyLong(), any(PaymentRequest.class)))
+                .thenReturn(Mono.just(new PaymentResponse().status(PaymentResponse.StatusEnum.SUCCESS).message("OK")));
+    }
+
     @Test
     @DisplayName("buy — пустая корзина: UnavailableBuyOperationException, заказ не создаётся")
     void buy_emptyCart_throws() {
@@ -78,8 +96,10 @@ class OrderServiceTest {
     }
 
     @Test
-    @DisplayName("buy — корзина с двумя позициями: заказ, позиции с ценами, корзина очищается")
+    @DisplayName("buy — корзина с двумя позициями: успешный платёж, заказ, позиции с ценами, корзина очищается")
     void buy_success() {
+        stubSuccessfulPayment();
+
         Item milk = itemRepository.save(item("Молоко", 89L)).block();
         Item bread = itemRepository.save(item("Хлеб", 45L)).block();
         cartItemRepository.save(cartItem(milk.getId(), 2)).block();
@@ -101,6 +121,28 @@ class OrderServiceTest {
                     assertThat(state.remainingCartItems()).isEmpty();
                 })
                 .verifyComplete();
+
+        verify(balanceApi).makePayment(eq(1L), argThat(request -> request.getSum().equals(223L)));
+
+    }
+
+    @Test
+    @DisplayName("buy — платёж вернул ERROR: UnavailableBuyOperationException с сообщением, заказ не создаётся, корзина сохраняется")
+    void buy_paymentError_throws() {
+        when(balanceApi.makePayment(anyLong(), any(PaymentRequest.class)))
+                .thenReturn(Mono.just(new PaymentResponse().status(PaymentResponse.StatusEnum.ERROR).message("Недостаточно средств на балансе")));
+
+        Item milk = itemRepository.save(item("Молоко", 89L)).block();
+        cartItemRepository.save(cartItem(milk.getId(), 2)).block();
+
+        StepVerifier.create(orderService.buy())
+                .expectErrorSatisfies(error -> assertThat(error)
+                        .isInstanceOf(UnavailableBuyOperationException.class)
+                        .hasMessage("Недостаточно средств на балансе"))
+                .verify();
+
+        assertThat(orderRepository.count().block()).isZero();
+        assertThat(cartItemRepository.count().block()).isEqualTo(1L);
     }
 
     private record BuyState(Long orderId, Order order, List<OrderItem> orderItems, List<CartItem> remainingCartItems) {
@@ -205,4 +247,5 @@ class OrderServiceTest {
                 .verify();
     }
 }
+
 

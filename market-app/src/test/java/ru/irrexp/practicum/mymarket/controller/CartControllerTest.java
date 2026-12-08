@@ -14,6 +14,7 @@ import ru.irrexp.practicum.mymarket.dto.CartResponse;
 import ru.irrexp.practicum.mymarket.dto.ItemDto;
 import ru.irrexp.practicum.mymarket.enums.ActionType;
 import ru.irrexp.practicum.mymarket.exception.ItemNotFoundException;
+import ru.irrexp.practicum.mymarket.service.BalanceService;
 import ru.irrexp.practicum.mymarket.service.CartService;
 
 import java.util.List;
@@ -32,6 +33,9 @@ class CartControllerTest {
     @MockitoBean
     private CartService cartService;
 
+    @MockitoBean
+    private BalanceService balanceService;
+
     private static ItemDto item(long id, String title, long price, int count) {
         return new ItemDto(id, title, "Описание " + title, "/img/" + title + ".png", price, count);
     }
@@ -41,6 +45,8 @@ class CartControllerTest {
     void getCartItems_emptyCart() {
         when(cartService.getCart())
                 .thenReturn(Mono.just(new CartResponse(List.of(), 0L)));
+        when(balanceService.getBalance())
+                .thenReturn(Mono.just(100L));
 
         webTestClient.get().uri("/cart/items")
                 .exchange()
@@ -57,6 +63,8 @@ class CartControllerTest {
         );
         when(cartService.getCart())
                 .thenReturn(Mono.just(new CartResponse(items, 223L)));
+        when(balanceService.getBalance())
+                .thenReturn(Mono.just(100L));
 
         webTestClient.get().uri("/cart/items")
                 .exchange()
