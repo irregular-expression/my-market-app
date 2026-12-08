@@ -5,7 +5,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import ru.irrexp.practicum.mymarket.dto.CartDraft;
 import ru.irrexp.practicum.mymarket.dto.OrderDetailResponse;
+import ru.irrexp.practicum.mymarket.dto.OrderDraft;
 import ru.irrexp.practicum.mymarket.dto.OrderDto;
 import ru.irrexp.practicum.mymarket.entity.CartItem;
 import ru.irrexp.practicum.mymarket.entity.Item;
@@ -20,6 +22,7 @@ import ru.irrexp.practicum.mymarket.repository.CartItemRepository;
 import ru.irrexp.practicum.mymarket.repository.ItemRepository;
 import ru.irrexp.practicum.mymarket.repository.OrderItemRepository;
 import ru.irrexp.practicum.mymarket.repository.OrderRepository;
+import ru.irrexp.practicum.mymarket.service.BalanceService;
 import ru.irrexp.practicum.mymarket.service.OrderService;
 
 import java.util.List;
@@ -37,6 +40,7 @@ public class OrderServiceImpl implements OrderService {
     private final ItemRepository itemRepository;
     private final OrderItemMapper orderItemMapper;
     private final OrderMapper orderMapper;
+    private final BalanceService balanceService;
 
     @Override
     @Transactional(readOnly = true)
@@ -110,47 +114,70 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional
     public Mono<Long> buy() {
+        return loadCartItems()
+                .flatMap(this::loadItemsForCart)
+                .flatMap(this::buildOrderDraft)
+                .flatMap(balanceService::payForOrder)
+                .flatMap(this::createOrder);
+    }
+
+    private Mono<CartDraft> loadCartItems() {
         return cartItemRepository.findAll()
                 .collectList()
-                .flatMap(cartItems -> {
-                    if (cartItems.isEmpty()) {
-                        return Mono.error(new UnavailableBuyOperationException("Корзина пуста"));
-                    }
+                .flatMap(this::requireNonEmptyCart);
+    }
 
-                    List<Long> itemIds = cartItems.stream()
-                            .map(CartItem::getItemId)
-                            .toList();
+    private Mono<CartDraft> requireNonEmptyCart(List<CartItem> cartItems) {
+        return cartItems.isEmpty()
+                ? Mono.error(new UnavailableBuyOperationException("Корзина пуста"))
+                : Mono.just(new CartDraft(cartItems));
+    }
 
-                    return itemRepository.findAllById(itemIds)
-                            .collectMap(Item::getId, Function.identity())
-                            .flatMap(itemMap -> {
-                                List<OrderItem> orderItems = cartItems.stream()
-                                        .map(ci -> {
-                                            Item item = itemMap.get(ci.getItemId());
-                                            return orderItemMapper.toOrderItem(ci, item);
-                                        })
-                                        .toList();
+    private Mono<CartDraft> loadItemsForCart(CartDraft draft) {
+        List<Long> itemIds = draft.cartItems().stream()
+                .map(CartItem::getItemId)
+                .toList();
 
-                                long totalSum = orderItems.stream()
-                                        .mapToLong(oi -> oi.getPrice() * oi.getCount())
-                                        .sum();
+        return itemRepository.findAllById(itemIds)
+                .collectMap(Item::getId, Function.identity())
+                .map(draft::withItemMap);
+    }
 
-                                Order order = new Order();
-                                order.setTotalSum(totalSum);
+    private Mono<OrderDraft> buildOrderDraft(CartDraft draft) {
+        List<OrderItem> orderItems = draft.cartItems().stream()
+                .map(cartItem -> orderItemMapper.toOrderItem(cartItem, draft.itemMap().get(cartItem.getItemId())))
+                .toList();
 
-                                return orderRepository.save(order)
-                                        .flatMap(savedOrder -> {
-                                            for (OrderItem oi : orderItems) {
-                                                oi.setOrderId(savedOrder.getId());
-                                            }
-                                            return Flux.fromIterable(orderItems)
-                                                    .flatMap(orderItemRepository::save)
-                                                    .then(Mono.just(savedOrder));
-                                        })
-                                        .flatMap(savedOrder -> cartItemRepository.deleteAll(cartItems)
-                                                .thenReturn(savedOrder.getId()));
-                            });
+        long totalSum = orderItems.stream()
+                .mapToLong(orderItem -> orderItem.getPrice() * orderItem.getCount())
+                .sum();
+
+        return Mono.just(new OrderDraft(orderItems, draft.cartItems(), totalSum));
+    }
+
+    private Mono<Long> createOrder(OrderDraft draft) {
+        Order order = new Order();
+        order.setTotalSum(draft.totalSum());
+
+        return orderRepository.save(order)
+                .flatMap(savedOrder -> {
+                    draft.orderItems().forEach(orderItem -> orderItem.setOrderId(savedOrder.getId()));
+                    return saveOrderItems(draft.orderItems())
+                            .then(clearCart(draft))
+                            .thenReturn(savedOrder.getId());
                 });
     }
+
+    private Mono<Void> saveOrderItems(List<OrderItem> orderItems) {
+        return Flux.fromIterable(orderItems)
+                .flatMap(orderItemRepository::save)
+                .then();
+    }
+
+    private Mono<Void> clearCart(OrderDraft draft) {
+        return cartItemRepository.deleteAll(draft.cartItems()).then();
+    }
+
 }
+
 
