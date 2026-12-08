@@ -13,7 +13,17 @@ spring:
     r2dbc:
       repositories:
         enabled: true
+    redis:
+      host: localhost
+      port: 6379
+      #password: marketpass
+      timeout: 2s
+      repositories:
+        enabled: false
 mymarket:
   catalog:
-    file: "none"
-
+    file: ${CATALOG_CSV:none}
+  cache:
+    item-ttl: 10m
+  payment:
+    base-url: ${PAYMENT_SERVICE_URL:http://localhost:8081}

@@ -15,4 +15,10 @@ spring:
         enabled: true
 mymarket:
   catalog:
-    file: ${CATALOG_CSV:none}
+    file: "none"
+  cache:
+    item-ttl: 10m
+  payment:
+    base-url: http://localhost:8081
+
+

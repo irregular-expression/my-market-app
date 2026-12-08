@@ -1,0 +1,17 @@
+spring:
+  r2dbc:
+    url: r2dbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/postgres?schema=payments
+    username: ${DB_USER:practicum_user}
+    password: ${DB_PASSWORD:mysecretpassword}
+  flyway:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/postgres?currentSchema=payments
+    user: ${DB_USER:practicum_user}
+    password: ${DB_PASSWORD:mysecretpassword}
+    driver-class-name: org.postgresql.Driver
+    schemas: payments
+  data:
+    r2dbc:
+      repositories:
+        enabled: true
+server:
+  port: 8081
