@@ -46,12 +46,26 @@
         </div>
         <div class="row p-2">
             <div class="col">
-                <form action="/buy" method="post" th:if="${!items.isEmpty()}">
+                <!-- 1) Корзина пуста -->
+                <div class="hstack gap-3" th:if="${items.isEmpty()}">
+                    <h2>Корзина пуста</h2>
+                </div>
+                <!-- 2) Баланс недоступен -->
+                <div class="hstack gap-3" th:if="${!items.isEmpty() and balance == null}">
+                    <h2>Сервис оплаты недоступен</h2>
+                </div>
+                <!-- 3) Недостаточно средств -->
+                <div class="hstack gap-3" th:if="${!items.isEmpty() and balance != null and balance < total}">
+                    <h2>Недостаточно средств для покупки</h2>
+                </div>
+                <!-- 4) Обычный сценарий -->
+                <form action="/buy" method="post" th:if="${!items.isEmpty() and balance != null and balance >= total}">
                     <div class="hstack gap-3">
                         <h2 th:text="'Итого: '+${total}+' руб.'"/>
                         <button class="btn btn-warning ms-auto">Купить</button>
                     </div>
                 </form>
+
             </div>
         </div>
     </div>
