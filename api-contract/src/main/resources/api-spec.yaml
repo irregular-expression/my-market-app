@@ -1,0 +1,92 @@
+openapi: 3.0.3
+
+info:
+  title: Payment Balance API
+  description: API управления балансом счёта — получение баланса и проведение оплаты заказа.
+  version: 1.0.0
+
+servers:
+  - url: /
+    description: Локальный сервер
+
+paths:
+  /balance/{accountId}:
+    get:
+      tags:
+        - balance
+      operationId: getBalance
+      summary: Получение текущего баланса счёта
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          description: Идентификатор счёта
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Текущий баланс счёта
+          content:
+            application/json:
+              schema:
+                type: integer
+                format: int64
+    post:
+      tags:
+        - balance
+      operationId: makePayment
+      summary: Списание суммы заказа с баланса счёта
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          description: Идентификатор счёта
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentRequest'
+      responses:
+        '200':
+          description: Результат проведения платежа
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentResponse'
+
+components:
+  schemas:
+    PaymentRequest:
+      type: object
+      required:
+        - sum
+      properties:
+        sum:
+          type: integer
+          format: int64
+          description: Сумма платежа в минимальных единицах валюты (копейках)
+          minimum: 0
+    PaymentResponse:
+      type: object
+      required:
+        - status
+        - message
+      properties:
+        status:
+          type: string
+          enum:
+            - SUCCESS
+            - ERROR
+          description: Статус проведения платежа
+        message:
+          type: string
+          description: Человекочитаемое сообщение о результате
+          example: Успешная оплата
+tags:
+  - name: balance
+    description: Операции с балансом счёта
