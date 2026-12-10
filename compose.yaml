@@ -1,0 +1,80 @@
+services:
+
+  database:
+    image: postgres:16
+    container_name: yp-database
+    env_file:
+      - env/.env
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./env/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7
+    container_name: yp-redis
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  payment-service:
+    image: payments_image:latest
+    container_name: payments-service
+    build:
+      context: .
+      dockerfile: payment-service/Dockerfile
+    env_file:
+      - env/.env
+    environment:
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: "6379"
+      SPRING_R2DBC_URL: r2dbc:postgresql://database:5432/${POSTGRES_DB}?schema=payments
+      SPRING_FLYWAY_URL: jdbc:postgresql://database:5432/${POSTGRES_DB}?currentSchema=payments
+    ports:
+      - "8081:8081"
+    depends_on:
+      database:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  market-app:
+    image: mymarket_image:latest
+    container_name: market-app
+    build:
+      context: .
+      dockerfile: market-app/Dockerfile
+    env_file:
+      - env/.env
+    environment:
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: "6379"
+      PAYMENT_SERVICE_URL: http://payment-service:8081
+      SPRING_R2DBC_URL: r2dbc:postgresql://database:5432/${POSTGRES_DB}?schema=market
+      SPRING_FLYWAY_URL: jdbc:postgresql://database:5432/${POSTGRES_DB}?currentSchema=market
+    ports:
+      - "8080:8080"
+    depends_on:
+      database:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      payment-service:
+        condition: service_started
+
+volumes:
+  postgres_data:
+  redis_data:
+
