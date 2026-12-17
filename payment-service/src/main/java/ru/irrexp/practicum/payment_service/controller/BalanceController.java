@@ -24,10 +24,11 @@ public class BalanceController implements BalanceApi {
     @Override
     public Mono<ResponseEntity<PaymentResponse>> makePayment(Long accountId, Mono<PaymentRequest> paymentRequest,
                                                              ServerWebExchange exchange) {
-        return paymentRequest.flatMap(r -> balanceService.withdraw(accountId, r.getSum()))
-                .map(success -> ResponseEntity.ok(new PaymentResponse()
-                                                          .status(PaymentResponse.StatusEnum.SUCCESS)
-                                                          .message("Успешная оплата")));
+        return paymentRequest
+                .flatMap(r -> balanceService.withdraw(accountId, r.getAttemptId(), r.getSum()))
+                .map(result -> ResponseEntity.ok(new PaymentResponse()
+                                                          .status(result.getStatus())
+                                                          .message(result.getMessage())));
 
     }
 

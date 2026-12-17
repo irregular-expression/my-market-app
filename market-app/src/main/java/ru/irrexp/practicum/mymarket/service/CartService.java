@@ -9,8 +9,8 @@ public interface CartService {
 
     Mono<CartResponse> getCart();
 
-    Mono<CartResponse> updateCartItem(long itemId, ActionType action);
+    Mono<Void> updateCartItem(long itemId, ActionType action);
 
-    void processCartItemAction(CartItem cartItem, ActionType action);
+    Mono<Void> processCartItemAction(CartItem cartItem, ActionType action);
 }
 

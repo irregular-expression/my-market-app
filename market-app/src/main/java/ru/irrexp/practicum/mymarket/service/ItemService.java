@@ -12,7 +12,5 @@ public interface ItemService {
 
     Mono<ItemDto> getItem(long id);
 
-    Mono<ItemDto> updateCart(long id, ActionType action);
-
 }
 

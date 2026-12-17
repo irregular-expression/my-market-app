@@ -3,11 +3,13 @@ package ru.irrexp.practicum.mymarket.controller;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.reactive.result.view.Rendering;
+import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Mono;
 import ru.irrexp.practicum.mymarket.controller.api.ItemsApi;
 import ru.irrexp.practicum.mymarket.dto.ActionRequest;
 import ru.irrexp.practicum.mymarket.dto.ItemCartRequest;
 import ru.irrexp.practicum.mymarket.enums.SortType;
+import ru.irrexp.practicum.mymarket.service.CartService;
 import ru.irrexp.practicum.mymarket.service.ItemService;
 
 @Controller
@@ -15,6 +17,7 @@ import ru.irrexp.practicum.mymarket.service.ItemService;
 public class ItemsController implements ItemsApi {
 
     private final ItemService itemsService;
+    private final CartService cartService;
 
     @Override
     public Mono<Rendering> getItems(String search, SortType sort, int pageNumber, int pageSize) {
@@ -29,21 +32,21 @@ public class ItemsController implements ItemsApi {
 
     @Override
     public Mono<Rendering> updateCart(ItemCartRequest itemCartRequest) {
-        String redirectUrl = "/items";
-        if (itemCartRequest.search() != null) {
-            redirectUrl += "?search=" + itemCartRequest.search()
-                    + "&sort=" + itemCartRequest.sort()
-                    + "&pageNumber=" + itemCartRequest.pageNumber()
-                    + "&pageSize=" + itemCartRequest.pageSize();
-        } else {
-            redirectUrl += "?sort=" + itemCartRequest.sort()
-                    + "&pageNumber=" + itemCartRequest.pageNumber()
-                    + "&pageSize=" + itemCartRequest.pageSize();
-        }
-        return itemsService.updateCart(itemCartRequest.id(), itemCartRequest.action())
-                .then(Mono.just(Rendering.redirectTo(redirectUrl).build()));
+        UriComponentsBuilder builder = UriComponentsBuilder.fromPath("/items")
+                .queryParam("sort", itemCartRequest.sort())
+                .queryParam("pageNumber", itemCartRequest.pageNumber())
+                .queryParam("pageSize", itemCartRequest.pageSize());
 
+        if (itemCartRequest.search() != null) {
+            builder.queryParam("search", itemCartRequest.search());
+        }
+
+        String redirectUrl = builder.build().toUriString();
+
+        return cartService.updateCartItem(itemCartRequest.id(), itemCartRequest.action())
+                .then(Mono.just(Rendering.redirectTo(redirectUrl).build()));
     }
+
 
     @Override
     public Mono<Rendering> getItem(long id) {
@@ -55,7 +58,7 @@ public class ItemsController implements ItemsApi {
 
     @Override
     public Mono<Rendering> updateCartFromItemPage(long id, ActionRequest actionRequest) {
-        return itemsService.updateCart(id, actionRequest.action())
+        return cartService.updateCartItem(id, actionRequest.action())
                 .then(Mono.just(Rendering.redirectTo("/items/" + id).build()));
     }
 }

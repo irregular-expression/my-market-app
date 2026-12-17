@@ -69,8 +69,13 @@ components:
         sum:
           type: integer
           format: int64
-          description: Сумма платежа в минимальных единицах валюты (копейках)
-          minimum: 0
+          description: Сумма платежа в рублях
+          minimum: 1
+        attemptId:
+          type: string
+          format: uuid
+          description: Идентификатор попытки оформления; ключ идемпотентности
+
     PaymentResponse:
       type: object
       required:

@@ -15,10 +15,14 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -30,6 +34,8 @@ public class CatalogLoaderService {
     @Setter
     @Value("${mymarket.catalog.file}")
     private String catalogFilePath;
+
+    private static final Set<String> ALLOWED_IMG_EXTENSIONS = Set.of("png", "jpg", "jpeg");
 
     @PostConstruct
     public void loadCatalog() {
@@ -74,10 +80,10 @@ public class CatalogLoaderService {
 
         String title = parts[0].trim();
         String description = parts[1].trim();
-        String imgPath = parts[2].trim();
+        String imgPath = normalizeImgPath(parts[2].trim());
         String priceRaw = parts[3].trim();
 
-        if (title.isEmpty() || imgPath.isEmpty() || priceRaw.isEmpty()) {
+        if (title.isEmpty() || imgPath.isEmpty() || !isValidImgPath(imgPath) || priceRaw.isEmpty()) {
             return Optional.empty();
         }
 
@@ -88,7 +94,7 @@ public class CatalogLoaderService {
             return Optional.empty();
         }
 
-        if (price < 0) {
+        if (price < 1) {
             return Optional.empty();
         }
 
@@ -100,4 +106,37 @@ public class CatalogLoaderService {
 
         return Optional.of(item);
     }
+
+    private String normalizeImgPath(String imgPath) {
+        return imgPath.replaceFirst("^/+", "");
+    }
+
+    private boolean isValidImgPath(String imgPath) {
+        URI uri;
+        try {
+            uri = new URI(imgPath);
+        } catch (URISyntaxException e) {
+            return false;
+        }
+
+        if (uri.isAbsolute()
+                && !"http".equalsIgnoreCase(uri.getScheme())
+                && !"https".equalsIgnoreCase(uri.getScheme())) {
+            return false;
+        }
+
+        String path = uri.getPath();
+        if (path == null || path.isBlank() || path.contains("..")) {
+            return false;
+        }
+
+        String fileName = path.substring(path.lastIndexOf('/') + 1);
+        int dotIndex = fileName.lastIndexOf('.');
+        if (dotIndex <= 0) {
+            return false;
+        }
+        String extension = fileName.substring(dotIndex + 1).toLowerCase(Locale.ROOT);
+        return ALLOWED_IMG_EXTENSIONS.contains(extension);
+    }
+
 }

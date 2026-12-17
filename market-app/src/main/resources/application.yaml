@@ -24,6 +24,6 @@ mymarket:
   catalog:
     file: ${CATALOG_CSV:none}
   cache:
-    item-ttl: 10m
+    item-ttl: 10
   payment:
     base-url: ${PAYMENT_SERVICE_URL:http://localhost:8081}

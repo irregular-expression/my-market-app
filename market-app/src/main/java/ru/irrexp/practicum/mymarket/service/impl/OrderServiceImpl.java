@@ -5,19 +5,24 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import ru.irrexp.practicum.mymarket.dto.AttemptDraft;
 import ru.irrexp.practicum.mymarket.dto.CartDraft;
 import ru.irrexp.practicum.mymarket.dto.OrderDetailResponse;
 import ru.irrexp.practicum.mymarket.dto.OrderDraft;
 import ru.irrexp.practicum.mymarket.dto.OrderDto;
+import ru.irrexp.practicum.mymarket.entity.AttemptItem;
 import ru.irrexp.practicum.mymarket.entity.CartItem;
 import ru.irrexp.practicum.mymarket.entity.Item;
 import ru.irrexp.practicum.mymarket.entity.Order;
 import ru.irrexp.practicum.mymarket.entity.OrderItem;
+import ru.irrexp.practicum.mymarket.entity.PurchaseAttempt;
+import ru.irrexp.practicum.mymarket.enums.PaymentStatus;
 import ru.irrexp.practicum.mymarket.exception.ItemNotFoundException;
 import ru.irrexp.practicum.mymarket.exception.OrderNotFoundException;
 import ru.irrexp.practicum.mymarket.exception.UnavailableBuyOperationException;
 import ru.irrexp.practicum.mymarket.mapper.OrderItemMapper;
 import ru.irrexp.practicum.mymarket.mapper.OrderMapper;
+import ru.irrexp.practicum.mymarket.repository.AttemptRepository;
 import ru.irrexp.practicum.mymarket.repository.CartItemRepository;
 import ru.irrexp.practicum.mymarket.repository.ItemRepository;
 import ru.irrexp.practicum.mymarket.repository.OrderItemRepository;
@@ -27,6 +32,7 @@ import ru.irrexp.practicum.mymarket.service.OrderService;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -41,6 +47,7 @@ public class OrderServiceImpl implements OrderService {
     private final OrderItemMapper orderItemMapper;
     private final OrderMapper orderMapper;
     private final BalanceService balanceService;
+    private final AttemptRepository attemptRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -112,14 +119,25 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
-    @Transactional
     public Mono<Long> buy() {
         return loadCartItems()
                 .flatMap(this::loadItemsForCart)
                 .flatMap(this::buildOrderDraft)
-                .flatMap(balanceService::payForOrder)
-                .flatMap(this::createOrder);
+                .flatMap(balanceService::saveAttempt)           // T1: попытка + снапшот, статус PENDING
+                .flatMap(balanceService::payAttempt)            // HTTP-вызов, вне всяких транзакций
+                .flatMap(this::createOrder);     // T2: заказ + очистка корзины + статус PAID
     }
+
+    private Mono<Void> markAttemptPayed(AttemptDraft draft) {
+        return attemptRepository.updateStatus(draft.attemptId(), PaymentStatus.SUCCESS)
+                .then(Mono.empty());
+    }
+
+    private Mono<Void> markAttemptFailed(AttemptDraft draft, Throwable error) {
+        return attemptRepository.updateStatus(draft.attemptId(), PaymentStatus.ERROR)
+                .then(Mono.error(error));
+    }
+
 
     private Mono<CartDraft> loadCartItems() {
         return cartItemRepository.findAll()
@@ -155,15 +173,16 @@ public class OrderServiceImpl implements OrderService {
         return Mono.just(new OrderDraft(orderItems, draft.cartItems(), totalSum));
     }
 
-    private Mono<Long> createOrder(OrderDraft draft) {
+    private Mono<Long> createOrder(AttemptDraft draft) {
         Order order = new Order();
         order.setTotalSum(draft.totalSum());
 
         return orderRepository.save(order)
                 .flatMap(savedOrder -> {
-                    draft.orderItems().forEach(orderItem -> orderItem.setOrderId(savedOrder.getId()));
-                    return saveOrderItems(draft.orderItems())
-                            .then(clearCart(draft))
+                    draft.order().orderItems().forEach(orderItem -> orderItem.setOrderId(savedOrder.getId()));
+                    return saveOrderItems(draft.order().orderItems())
+                            .then(clearCart(draft.order()))
+                            .then(markAttemptPayed(draft))
                             .thenReturn(savedOrder.getId());
                 });
     }

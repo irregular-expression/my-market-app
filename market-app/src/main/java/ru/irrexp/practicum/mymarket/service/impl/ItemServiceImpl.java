@@ -1,7 +1,8 @@
 package ru.irrexp.practicum.mymarket.service.impl;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.redis.core.ReactiveRedisTemplate;
@@ -25,7 +26,6 @@ import ru.irrexp.practicum.mymarket.service.CartService;
 import ru.irrexp.practicum.mymarket.service.ItemService;
 import ru.irrexp.practicum.mymarket.util.OffsetLimitRequest;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -34,17 +34,19 @@ import static org.apache.logging.log4j.util.Strings.isBlank;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class ItemServiceImpl implements ItemService {
 
     private static final Set<Integer> ALLOWED_PAGE_SIZES = Set.of(2, 5, 10, 20, 50, 100);
     private static final String ITEM_CACHE_KEY_PREFIX = "item:";
-    private static final Duration ITEM_CACHE_TTL = Duration.ofMinutes(10);
+
+    @Value("${mymarket.cache.item-ttl}")
+    private Integer itemCacheTtl;
 
     private final ItemRepository itemRepository;
     private final CartItemRepository cartItemRepository;
     private final ItemMapper itemMapper;
-    private final CartService cartService;
-    private final ReactiveRedisTemplate<String, ItemDto> itemRedisTemplate;
+    private final ReactiveRedisTemplate<String, Item> itemRedisTemplate;
 
     @Override
     @Transactional(readOnly = true)
@@ -112,58 +114,26 @@ public class ItemServiceImpl implements ItemService {
         String cacheKey = ITEM_CACHE_KEY_PREFIX + id;
 
         return itemRedisTemplate.opsForValue().get(cacheKey)
-                .switchIfEmpty(loadItemAndCache(id, cacheKey));
+                .onErrorResume(e -> {
+                    log.warn("Ошибка чтения кеша товара {}: {}", id, e.getMessage());
+                    return loadItem(id, cacheKey);
+                })
+                .switchIfEmpty(loadItem(id, cacheKey))
+                .flatMap(this::mapFromCartIfExisted);
     }
 
-    private Mono<ItemDto> loadItemAndCache(long id, String cacheKey) {
+    private Mono<Item> loadItem(long id, String cacheKey) {
         return itemRepository.findById(id)
                 .switchIfEmpty(Mono.error(new ItemNotFoundException("Товар не найден")))
-                .flatMap(this::mapFromCartIfExisted)
-                .flatMap(dto -> itemRedisTemplate.opsForValue()
-                        .set(cacheKey, dto, ITEM_CACHE_TTL)
-                        .thenReturn(dto));
+                .flatMap(item -> cacheItem(cacheKey, item).thenReturn(item));
     }
 
-    @Override
-    @Transactional
-    public Mono<ItemDto> updateCart(long itemId, ActionType action) {
-        return cartItemRepository.findByItemId(itemId)
-                .flatMap(cartItem -> itemRepository.findById(itemId)
-                        .flatMap(item -> {
-                            cartService.processCartItemAction(cartItem, action);
-                            ItemDto dto = itemMapper.mapCartItemToItemDto(cartItem, item);
-                            return persistCartItem(cartItem)
-                                    .then(refreshItemCache(itemId, dto))
-                                    .thenReturn(dto);
-                        }))
-                .switchIfEmpty(addItemToCartIfPossible(itemId, action));
-    }
-
-    private Mono<Void> persistCartItem(CartItem cartItem) {
-        return cartItem.getCount() == 0
-                ? cartItemRepository.delete(cartItem)
-                : cartItemRepository.save(cartItem).then();
-    }
-
-    private Mono<Void> refreshItemCache(long itemId, ItemDto freshDto) {
+    private Mono<Long> cacheItem(String cacheKey, Item item) {
         return itemRedisTemplate.opsForValue()
-                .set(ITEM_CACHE_KEY_PREFIX + itemId, freshDto, ITEM_CACHE_TTL)
-                .then();
-    }
-
-    private Mono<ItemDto> addItemToCartIfPossible(long itemId, ActionType action) {
-        return itemRepository.findById(itemId)
-                .switchIfEmpty(Mono.error(new ItemNotFoundException("Товар не найден")))
-                .flatMap(item -> {
-                    if (ActionType.PLUS == action) {
-                        CartItem newCartItem = new CartItem();
-                        newCartItem.setItemId(item.getId());
-                        newCartItem.setCount(1);
-                        return cartItemRepository.save(newCartItem)
-                                .map(saved -> itemMapper.mapCartItemToItemDto(saved, item))
-                                .flatMap(dto -> refreshItemCache(itemId, dto).thenReturn(dto));
-                    }
-                    return Mono.just(itemMapper.toDto(item));
+                .set(cacheKey, item, itemCacheTtl)
+                .onErrorResume(e -> {
+                    log.warn("Не удалось записать товар в кеш {}: {}", cacheKey, e.getMessage());
+                    return Mono.empty();
                 });
     }
 
@@ -195,5 +165,6 @@ public class ItemServiceImpl implements ItemService {
         return result;
     }
 }
+
 
 

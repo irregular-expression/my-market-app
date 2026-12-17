@@ -8,20 +8,21 @@ import org.springframework.data.redis.serializer.JacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext;
 import org.springframework.data.redis.serializer.RedisSerializer;
 import ru.irrexp.practicum.mymarket.dto.ItemDto;
+import ru.irrexp.practicum.mymarket.entity.Item;
 
 @Configuration
 public class RedisConfig {
 
     @Bean
-    public ReactiveRedisTemplate<String, ItemDto> itemRedisTemplate(
+    public ReactiveRedisTemplate<String, Item> itemRedisTemplate(
             ReactiveRedisConnectionFactory factory) {
 
-        RedisSerializer<ItemDto> valueSerializer =
-                new JacksonJsonRedisSerializer<>(ItemDto.class);
+        RedisSerializer<Item> valueSerializer =
+                new JacksonJsonRedisSerializer<>(Item.class);
 
-        RedisSerializationContext<String, ItemDto> context =
+        RedisSerializationContext<String, Item> context =
                 RedisSerializationContext
-                        .<String, ItemDto>newSerializationContext(RedisSerializer.string())
+                        .<String, Item>newSerializationContext(RedisSerializer.string())
                         .value(valueSerializer)
                         .build();
 

@@ -5,10 +5,12 @@ import jakarta.validation.constraints.NotNull;
 import reactor.core.publisher.Mono;
 import ru.irrexp.practicum.payment_service.server.domain.PaymentResponse;
 
+import java.util.UUID;
+
 public interface BalanceService {
 
     Mono<Long> getBalance(Long accountId);
 
-    Mono<PaymentResponse> withdraw(Long accountId, @NotNull @Min(value = 0L) Long sum);
+    Mono<PaymentResponse> withdraw(Long accountId, UUID attemptId, Long sum);
 
 }
