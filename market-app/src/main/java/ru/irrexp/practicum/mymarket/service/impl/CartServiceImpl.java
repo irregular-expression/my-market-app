@@ -18,6 +18,7 @@ import ru.irrexp.practicum.mymarket.repository.CartItemRepository;
 import ru.irrexp.practicum.mymarket.repository.ItemRepository;
 import ru.irrexp.practicum.mymarket.service.CartService;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -142,9 +143,9 @@ public class CartServiceImpl implements CartService {
                         .then(Mono.just(items)));
     }
 
-    private Mono<Long> cacheItem(Item item) {
+    private Mono<Boolean> cacheItem(Item item) {
         return itemRedisTemplate.opsForValue()
-                .set(ITEM_CACHE_KEY_PREFIX + item.getId(), item, itemCacheTtl)
+                .set(ITEM_CACHE_KEY_PREFIX + item.getId(), item, Duration.ofMinutes(itemCacheTtl))
                 .onErrorResume(e -> {
                     log.warn("Не удалось записать товар {} в кеш: {}", item.getId(), e.getMessage());
                     return Mono.empty();

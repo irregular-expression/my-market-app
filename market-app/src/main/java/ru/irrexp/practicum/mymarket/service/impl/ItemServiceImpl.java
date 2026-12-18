@@ -26,6 +26,7 @@ import ru.irrexp.practicum.mymarket.service.CartService;
 import ru.irrexp.practicum.mymarket.service.ItemService;
 import ru.irrexp.practicum.mymarket.util.OffsetLimitRequest;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -128,9 +129,9 @@ public class ItemServiceImpl implements ItemService {
                 .flatMap(item -> cacheItem(cacheKey, item).thenReturn(item));
     }
 
-    private Mono<Long> cacheItem(String cacheKey, Item item) {
+    private Mono<Boolean> cacheItem(String cacheKey, Item item) {
         return itemRedisTemplate.opsForValue()
-                .set(cacheKey, item, itemCacheTtl)
+                .set(cacheKey, item, Duration.ofMinutes(itemCacheTtl))
                 .onErrorResume(e -> {
                     log.warn("Не удалось записать товар в кеш {}: {}", cacheKey, e.getMessage());
                     return Mono.empty();
