@@ -15,6 +15,7 @@ import ru.irrexp.practicum.mymarket.dto.PagingInfo;
 import ru.irrexp.practicum.mymarket.enums.ActionType;
 import ru.irrexp.practicum.mymarket.enums.SortType;
 import ru.irrexp.practicum.mymarket.exception.ItemNotFoundException;
+import ru.irrexp.practicum.mymarket.service.CartService;
 import ru.irrexp.practicum.mymarket.service.ItemService;
 
 import java.util.List;
@@ -35,6 +36,8 @@ class ItemsControllerTest {
 
     @MockitoBean
     private ItemService itemsService;
+    @MockitoBean
+    private CartService cartService;
 
     private static ItemDto item(long id, String title, long price, int count) {
         return new ItemDto(id, title, "Описание " + title, "/img/" + title + ".png", price, count);
@@ -110,7 +113,7 @@ class ItemsControllerTest {
     @Test
     @DisplayName("POST /items — с search: редирект сохраняет все параметры")
     void updateCart_withSearch_redirectsWithAllParams() {
-        when(itemsService.updateCart(1L, ActionType.PLUS)).thenReturn(Mono.empty());
+        when(cartService.updateCartItem(1L, ActionType.PLUS)).thenReturn(Mono.empty());
 
         webTestClient.post()
                 .uri(b -> b.path("/items")
@@ -123,15 +126,15 @@ class ItemsControllerTest {
                         .build())
                 .exchange()
                 .expectStatus().is3xxRedirection()
-                .expectHeader().valueEquals("Location", "/items?search=milk&sort=PRICE&pageNumber=2&pageSize=3");
+                .expectHeader().valueEquals("Location", "/items?sort=PRICE&pageNumber=2&pageSize=3&search=milk");
 
-        verify(itemsService).updateCart(1L, ActionType.PLUS);
+        verify(cartService).updateCartItem(1L, ActionType.PLUS);
     }
 
     @Test
     @DisplayName("POST /items — без search: редирект без параметра search")
     void updateCart_withoutSearch_redirectsWithoutSearch() {
-        when(itemsService.updateCart(1L, ActionType.MINUS)).thenReturn(Mono.empty());
+        when(cartService.updateCartItem(1L, ActionType.MINUS)).thenReturn(Mono.empty());
 
         webTestClient.post()
                 .uri(b -> b.path("/items")
@@ -149,7 +152,7 @@ class ItemsControllerTest {
     @Test
     @DisplayName("POST /items/{id} — редирект на страницу этого товара")
     void updateCartFromItemPage_redirectsToItemPage() {
-        when(itemsService.updateCart(1L, ActionType.PLUS)).thenReturn(Mono.empty());
+        when(cartService.updateCartItem(1L, ActionType.PLUS)).thenReturn(Mono.empty());
 
         webTestClient.post()
                 .uri(b -> b.path("/items/1")
@@ -159,7 +162,7 @@ class ItemsControllerTest {
                 .expectStatus().is3xxRedirection()
                 .expectHeader().valueEquals("Location", "/items/1");
 
-        verify(itemsService).updateCart(1L, ActionType.PLUS);
+        verify(cartService).updateCartItem(1L, ActionType.PLUS);
     }
 }
 

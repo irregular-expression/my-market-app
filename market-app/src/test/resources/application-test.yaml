@@ -17,7 +17,7 @@ mymarket:
   catalog:
     file: "none"
   cache:
-    item-ttl: 10m
+    item-ttl: 10
   payment:
     base-url: http://localhost:8081
 
