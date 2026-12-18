@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>ru.irrexp.practicum</groupId>
+        <artifactId>my-market-app</artifactId>
+        <version>0.0.1</version>
+    </parent>
+
+    <properties>
+        <java.version>21</java.version>
+    </properties>
+    <artifactId>api-contract</artifactId>
+    <packaging>jar</packaging>
+
+    <name>api-contract</name>
+    <description>Библиотека для хранения контракта OpenAPI между клиентом и сервером</description>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <archive>
+                        <manifestEntries>
+                            <Api-Spec-Path>api-spec.yaml</Api-Spec-Path>
+                            <Api-Spec-Version>1.0.0</Api-Spec-Version>
+                        </manifestEntries>
+                    </archive>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>
